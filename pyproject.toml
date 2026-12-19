@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "agent-retry-lab"
-version = "0.1.0.dev0"
+version = "0.1.0"
 description = "A reliability testing framework for AI agents that simulates tool failures, detects duplicate operations and evaluates recovery strategies across agentic workflows."
 readme = "README.md"
 license = { file = "LICENSE" }
