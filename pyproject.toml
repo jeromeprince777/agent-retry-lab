@@ -1,0 +1,119 @@
+[build-system]
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
+
+[project]
+name = "agent-retry-lab"
+version = "0.1.0.dev0"
+description = "A reliability testing framework for AI agents that simulates tool failures, detects duplicate operations and evaluates recovery strategies across agentic workflows."
+readme = "README.md"
+license = { file = "LICENSE" }
+requires-python = ">=3.12"
+authors = [
+    { name = "Jerome Prince" },
+]
+keywords = [
+    "ai-agents",
+    "reliability",
+    "retry",
+    "idempotency",
+    "fault-injection",
+    "testing",
+]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Software Development :: Testing",
+    "Typing :: Typed",
+]
+dependencies = [
+    "pydantic>=2.9",
+    "sqlalchemy>=2.0",
+]
+
+[project.optional-dependencies]
+cli = [
+    "rich>=13.9",
+    "typer>=0.12",
+]
+api = [
+    "fastapi>=0.115",
+    "httpx>=0.27",
+    "uvicorn>=0.32",
+]
+ollama = [
+    "httpx>=0.27",
+]
+postgres = [
+    "psycopg[binary]>=3.2",
+]
+docs = [
+    "mkdocs>=1.6",
+    "mkdocs-material>=9.5",
+]
+dev = [
+    "build>=1.2",
+    "mypy>=1.13",
+    "pytest>=8.3",
+    "pytest-asyncio>=0.24",
+    "pytest-cov>=6.0",
+    "ruff>=0.8",
+    "twine>=5.1",
+]
+
+[project.scripts]
+agent-retry-lab = "agent_retry_lab.cli.main:main"
+
+[project.urls]
+Homepage = "https://github.com/jeromeprince777/agent-retry-lab"
+Repository = "https://github.com/jeromeprince777/agent-retry-lab"
+Issues = "https://github.com/jeromeprince777/agent-retry-lab/issues"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/agent_retry_lab"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+addopts = "-ra --strict-markers --strict-config"
+markers = [
+    "integration: multi-component, restart, or database integration tests",
+    "concurrency: race-condition and concurrent duplicate-execution tests",
+    "postgres: tests that run against PostgreSQL when TEST_DATABASE_URL is set",
+]
+
+[tool.ruff]
+target-version = "py312"
+line-length = 88
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B", "SIM", "RUF"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+warn_unreachable = true
+files = ["src", "tests"]
+
+[[tool.mypy.overrides]]
+module = [
+    "fastapi.*",
+    "uvicorn.*",
+    "typer.*",
+    "rich.*",
+    "httpx.*",
+]
+ignore_missing_imports = true
+
+[tool.coverage.run]
+source = ["agent_retry_lab"]
+branch = true
+
+[tool.coverage.report]
+show_missing = true
