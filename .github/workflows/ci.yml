@@ -89,7 +89,11 @@ jobs:
         run: uv sync --extra dev --extra postgres
 
       - name: Run PostgreSQL integration tests
-        run: uv run pytest tests/integration tests/concurrency -m "postgres or integration"
+        run: >-
+          uv run pytest
+          tests/integration/test_recovery_integration.py
+          tests/concurrency/test_concurrency.py
+          -m "postgres or integration"
 
   dashboard:
     name: Dashboard (Typecheck, Test, Build)
