@@ -9,7 +9,7 @@ resolution-markers = [
 
 [[package]]
 name = "agent-retry-lab"
-version = "0.1.0.dev0"
+version = "0.1.0"
 source = { editable = "." }
 dependencies = [
     { name = "pydantic" },

@@ -9,7 +9,7 @@
 <p align="center">
   <img src="https://img.shields.io/badge/python-3.12%2B-0f766e" alt="Python 3.12+" />
   <img src="https://img.shields.io/badge/license-MIT-334155" alt="MIT License" />
-  <img src="https://img.shields.io/badge/version-0.1.0.dev0-475569" alt="Pre-release 0.1.0.dev0" />
+  <img src="https://img.shields.io/badge/version-0.1.0-475569" alt="Version 0.1.0" />
   <a href="https://github.com/jeromeprince777/agent-retry-lab/actions"><img src="https://github.com/jeromeprince777/agent-retry-lab/actions/workflows/ci.yml/badge.svg" alt="CI status" /></a>
 </p>
 
@@ -121,7 +121,7 @@ asyncio.run(main())
 
 ## Measured Benchmark Results
 
-Generated directly from `uv run agent-retry-lab benchmark --seed 42` on Python `3.12.16` (stored in [examples/baseline_report.json](examples/baseline_report.json), run ID `exp-42-ef3c4e0b`, 10 deterministic scenarios):
+Generated directly from `uv run agent-retry-lab benchmark --seed 42` on Python `3.12.16` (stored in [examples/baseline_report.json](examples/baseline_report.json), run ID `exp-42-ae387d55`, 10 deterministic scenarios):
 
 | Strategy | Recovery | Duplicate Rate | Missing Rate | False Success | Human Review | Avg Tool Calls |
 | :--- | ---: | ---: | ---: | ---: | ---: | ---: |
