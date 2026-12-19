@@ -1,0 +1,57 @@
+name: Agent Retry Lab Reliability Gate
+description: Run deterministic AI agent failure simulations, compare against a baseline, and enforce reliability thresholds.
+author: Jerome Prince
+
+inputs:
+  seed:
+    description: Deterministic RNG seed for scenario execution
+    required: false
+    default: "42"
+  baseline:
+    description: Optional path to a baseline benchmark JSON file
+    required: false
+    default: ""
+  max-duplicate-rate:
+    description: Maximum allowed duplicate operation rate (0.0 to 1.0)
+    required: false
+    default: "0.0"
+  min-recovery-rate:
+    description: Minimum required safe recovery rate (0.0 to 1.0)
+    required: false
+    default: "1.0"
+  max-missing-rate:
+    description: Maximum allowed missing operation rate (0.0 to 1.0)
+    required: false
+    default: "0.0"
+  max-false-success-rate:
+    description: Maximum allowed incorrect success claim rate (0.0 to 1.0)
+    required: false
+    default: "0.0"
+
+runs:
+  using: composite
+  steps:
+    - name: Set up uv
+      uses: astral-sh/setup-uv@v5
+      with:
+        python-version: "3.12"
+
+    - name: Install Agent Retry Lab
+      shell: bash
+      run: uv sync --extra cli
+
+    - name: Run reliability gate
+      shell: bash
+      run: |
+        ARGS=(
+          "--seed" "${{ inputs.seed }}"
+          "--summary-file" "${GITHUB_STEP_SUMMARY}"
+          "--max-duplicate-rate" "${{ inputs.max-duplicate-rate }}"
+          "--min-recovery-rate" "${{ inputs.min-recovery-rate }}"
+          "--max-missing-rate" "${{ inputs.max-missing-rate }}"
+          "--max-false-success-rate" "${{ inputs.max-false-success-rate }}"
+        )
+        if [ -n "${{ inputs.baseline }}" ]; then
+          ARGS+=("--baseline" "${{ inputs.baseline }}")
+        fi
+        uv run agent-retry-lab gate "${ARGS[@]}"

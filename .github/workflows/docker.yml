@@ -1,0 +1,37 @@
+name: Docker Validation
+
+on:
+  push:
+    branches: [main]
+    paths: ["Dockerfile", "compose.yaml", "pyproject.toml", "src/**"]
+  pull_request:
+    branches: [main]
+    paths: ["Dockerfile", "compose.yaml", "pyproject.toml", "src/**"]
+
+permissions:
+  contents: read
+
+jobs:
+  docker-build:
+    name: Build image and verify /health
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build Docker image
+        run: docker build -t agent-retry-lab:ci .
+
+      - name: Smoke test container health endpoint
+        run: |
+          docker run -d --name arl-smoke -p 8000:8000 agent-retry-lab:ci
+          trap "docker rm -f arl-smoke" EXIT
+          for i in $(seq 1 15); do
+            if curl -fsS http://127.0.0.1:8000/health; then
+              echo ""
+              exit 0
+            fi
+            sleep 1
+          done
+          docker logs arl-smoke
+          exit 1

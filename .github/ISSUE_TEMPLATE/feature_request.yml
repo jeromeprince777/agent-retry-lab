@@ -1,0 +1,28 @@
+name: Feature request
+description: Propose a new feature, fault scenario, recovery strategy, or improvement
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem statement
+      description: What reliability gap or developer need does this address?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      description: High-level design keeping safety rules outside the LLM.
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria
+      description: Objective checks that prove the issue is complete.
+      placeholder: |
+        - [ ] Unit/integration tests added
+        - [ ] Docs updated if behavior changed
+    validations:
+      required: true

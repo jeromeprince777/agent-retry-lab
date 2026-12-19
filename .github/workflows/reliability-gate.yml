@@ -1,0 +1,28 @@
+name: Reliability Gate
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  reliability-gate:
+    name: Run deterministic agent reliability gate
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Execute Agent Retry Lab gate
+        uses: ./.github/actions/reliability-gate
+        with:
+          seed: "42"
+          baseline: "examples/baseline_report.json"
+          max-duplicate-rate: "0.0"
+          min-recovery-rate: "1.0"
+          max-missing-rate: "0.0"
+          max-false-success-rate: "0.0"

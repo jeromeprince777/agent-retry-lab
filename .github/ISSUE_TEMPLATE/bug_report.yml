@@ -1,0 +1,37 @@
+name: Bug report
+description: Report a bug, duplicate side effect, or false success claim
+labels: ["bug", "reliability"]
+body:
+  - type: dropdown
+    id: fault-phase
+    attributes:
+      label: Fault phase
+      options:
+        - Pre-execution (timeout, network error, service unavailable)
+        - Post-commit / lost response (worker crash, ack gap)
+        - Post-execution corruption (truncated, missing, or invalid payload)
+        - Concurrency / parallel interrupt resume
+        - Packaging / CLI / API / CI
+    validations:
+      required: true
+  - type: textarea
+    id: summary
+    attributes:
+      label: Summary
+      description: Clear description of what went wrong.
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Minimal reproduction (synthetic data only)
+      description: Exact command, seed, or test snippet to reproduce.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected vs. actual oracle state
+      description: What the target side-effect oracle should have recorded vs. what it actually recorded.
+    validations:
+      required: true
