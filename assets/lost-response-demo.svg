@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 220" width="760" height="220" role="img" aria-label="Comparison of naive retry creating duplicate writes versus idempotent recovery keeping exactly one write">
+  <rect width="760" height="220" rx="14" fill="#0f172a"/>
+  <text x="28" y="32" font-family="ui-sans-serif, system-ui, sans-serif" font-size="13" font-weight="700" fill="#f8fafc">Lost Response After Server Commit</text>
+
+  <!-- Row 1: Naive Retry -->
+  <text x="28" y="68" font-family="ui-monospace, monospace" font-size="12" fill="#fda4af">naive_retry</text>
+  <rect x="145" y="52" width="108" height="26" rx="6" fill="#1e293b" stroke="#475569"/>
+  <text x="199" y="69" text-anchor="middle" font-family="ui-sans-serif, sans-serif" font-size="11" fill="#e2e8f0">Agent Call #1</text>
+  <line x1="253" y1="65" x2="365" y2="65" stroke="#fb7185" stroke-width="2" stroke-dasharray="5 4"/>
+  <circle cx="253" cy="65" r="4" fill="#fb7185">
+    <animate attributeName="cx" values="253;365;253;365" dur="4s" repeatCount="indefinite"/>
+  </circle>
+  <rect x="370" y="52" width="145" height="26" rx="6" fill="#4c0519" stroke="#fb7185"/>
+  <text x="442" y="69" text-anchor="middle" font-family="ui-sans-serif, sans-serif" font-size="11" fill="#ffe4e6">Commit #1 (response lost)</text>
+  <rect x="530" y="52" width="198" height="26" rx="6" fill="#7f1d1d" stroke="#f87171"/>
+  <text x="629" y="69" text-anchor="middle" font-family="ui-monospace, monospace" font-size="11" fill="#fecaca">Retry -&gt; 2 rows (DUPLICATE)</text>
+
+  <!-- Divider -->
+  <line x1="28" y1="108" x2="732" y2="108" stroke="#1e293b" stroke-width="1"/>
+
+  <!-- Row 2: Idempotency Recovery -->
+  <text x="28" y="148" font-family="ui-monospace, monospace" font-size="12" fill="#5eead4">idempotency</text>
+  <rect x="145" y="132" width="108" height="26" rx="6" fill="#1e293b" stroke="#475569"/>
+  <text x="199" y="149" text-anchor="middle" font-family="ui-sans-serif, sans-serif" font-size="11" fill="#e2e8f0">Claim key-42</text>
+  <line x1="253" y1="145" x2="365" y2="145" stroke="#2dd4bf" stroke-width="2"/>
+  <circle cx="253" cy="145" r="4" fill="#5eead4">
+    <animate attributeName="cx" values="253;365;365" dur="4s" repeatCount="indefinite"/>
+  </circle>
+  <rect x="370" y="132" width="145" height="26" rx="6" fill="#134e4a" stroke="#2dd4bf"/>
+  <text x="442" y="149" text-anchor="middle" font-family="ui-sans-serif, sans-serif" font-size="11" fill="#ccfbf1">Commit #1 -&gt; UNKNOWN</text>
+  <rect x="530" y="132" width="198" height="26" rx="6" fill="#064e3b" stroke="#34d399"/>
+  <text x="629" y="149" text-anchor="middle" font-family="ui-monospace, monospace" font-size="11" fill="#a7f3d0">Lookup -&gt; 1 row (SAFE)</text>
+
+  <text x="28" y="196" font-family="ui-monospace, monospace" font-size="11" fill="#94a3b8">Verified by independent SQLite target oracle · Zero blind retries on unknown outcomes</text>
+</svg>

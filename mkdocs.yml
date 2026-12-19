@@ -1,0 +1,38 @@
+site_name: Agent Retry Lab
+site_description: A reliability testing framework for AI agents that simulates tool failures, detects duplicate operations, and evaluates recovery strategies.
+repo_url: https://github.com/jeromeprince777/agent-retry-lab
+repo_name: jeromeprince777/agent-retry-lab
+
+theme:
+  name: material
+  palette:
+    - scheme: default
+      primary: slate
+      accent: teal
+      toggle:
+        icon: material/brightness-7
+        name: Switch to dark mode
+    - scheme: slate
+      primary: slate
+      accent: teal
+      toggle:
+        icon: material/brightness-4
+        name: Switch to light mode
+  features:
+    - navigation.sections
+    - content.code.copy
+
+nav:
+  - Home: index.md
+  - Architecture: architecture.md
+  - Failure Taxonomy: failure-taxonomy.md
+  - Idempotency & External API Limits: idempotency-limits.md
+  - CLI Reference: cli.md
+  - REST API Reference: api.md
+  - GitHub Actions Integration: github-integration.md
+  - Decisions (ADRs):
+      - ADR 0001 — Separate Ledger and Oracle: adr/0001-separate-ledger-and-oracle.md
+      - ADR 0002 — Call-Identity Idempotency Keys: adr/0002-call-identity-keys.md
+      - ADR 0003 — Never Blind-Retry Unknown Outcomes: adr/0003-unknown-outcome-policy.md
+
+strict: true
