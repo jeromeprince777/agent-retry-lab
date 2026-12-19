@@ -45,6 +45,7 @@ site/
 # Node / dashboard (future v0.7.0)
 node_modules/
 dashboard/dist/
+*.tsbuildinfo
 
 # Editors and OS files
 .vscode/
