@@ -1,6 +1,8 @@
 """Idempotency guard preventing duplicate execution and payload conflicts."""
 
 import asyncio
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from typing import Any
 
 from pydantic import ValidationError
@@ -60,14 +62,26 @@ class IdempotencyGuard:
         self._target = target
         self._clock: Clock = clock or SystemClock()
         self._validate_responses = validate_responses
-        self._inflight_locks: dict[str, asyncio.Lock] = {}
+        self._inflight_locks: dict[str, tuple[asyncio.Lock, int]] = {}
 
-    def _get_key_lock(self, key: str) -> asyncio.Lock:
-        lock = self._inflight_locks.get(key)
-        if lock is None:
+    @asynccontextmanager
+    async def _acquire_key_lock(self, key: str) -> AsyncIterator[None]:
+        entry = self._inflight_locks.get(key)
+        if entry is None:
             lock = asyncio.Lock()
-            self._inflight_locks[key] = lock
-        return lock
+            self._inflight_locks[key] = (lock, 1)
+        else:
+            lock, refcount = entry
+            self._inflight_locks[key] = (lock, refcount + 1)
+        try:
+            async with lock:
+                yield
+        finally:
+            current_lock, refcount = self._inflight_locks[key]
+            if refcount <= 1:
+                del self._inflight_locks[key]
+            else:
+                self._inflight_locks[key] = (current_lock, refcount - 1)
 
     async def execute_once(
         self,
@@ -80,7 +94,7 @@ class IdempotencyGuard:
         lock_key = f"{identity.scope}:{identity.idempotency_key}"
         started = self._clock.monotonic()
 
-        async with self._get_key_lock(lock_key):
+        async with self._acquire_key_lock(lock_key):
             try:
                 claim = self._ledger.claim_operation(
                     identity=identity,
@@ -361,10 +375,15 @@ class IdempotencyGuard:
         fault_type: FaultType | None,
     ) -> ToolCallResult:
         identity = request.identity
+        escalation_cause = cause
         if self._target.supports_status_lookup:
-            found = await self._target.lookup_status(
-                idempotency_key=identity.idempotency_key
-            )
+            try:
+                found = await self._target.lookup_status(
+                    idempotency_key=identity.idempotency_key
+                )
+            except Exception as exc:
+                found = None
+                escalation_cause = f"{cause}; status lookup failed: {exc}"
             if found is not None:
                 if self._validate_responses:
                     try:
@@ -403,7 +422,7 @@ class IdempotencyGuard:
             operation_id=identity.operation_id,
             status=LedgerStatus.HUMAN_REVIEW_REQUIRED,
             error_type="UnknownOutcomeError",
-            error_message=cause,
+            error_message=escalation_cause,
         )
         dur = (self._clock.monotonic() - started) * 1000.0
         self._ledger.record_attempt(
@@ -414,7 +433,7 @@ class IdempotencyGuard:
             decision=RecoveryDecision.ESCALATE_HUMAN_REVIEW,
             outcome=OutcomeStatus.HUMAN_REVIEW_REQUIRED,
             duration_ms=dur,
-            error_message=cause,
+            error_message=escalation_cause,
         )
         return ToolCallResult(
             operation_id=identity.operation_id,
@@ -424,7 +443,7 @@ class IdempotencyGuard:
             tool_calls_sent=tool_calls_sent,
             decision=RecoveryDecision.ESCALATE_HUMAN_REVIEW,
             error_type="UnknownOutcomeError",
-            error_message=cause,
+            error_message=escalation_cause,
             claimed_success=False,
             latency_ms=dur,
         )

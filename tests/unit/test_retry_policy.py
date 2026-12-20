@@ -2,6 +2,7 @@
 
 import random
 
+import pytest
 from pydantic import ValidationError
 
 from agent_retry_lab.domain import (
@@ -127,5 +128,24 @@ def test_circuit_breaker_opens_and_recovers() -> None:
     clock.advance(5.0)
     assert breaker.allow_request() is True
     assert _state(breaker) == CircuitState.HALF_OPEN
+    # While the single probe request is in flight, concurrent callers are blocked.
+    assert breaker.allow_request() is False
+    breaker.record_failure()
+    assert _state(breaker) == CircuitState.OPEN
+
+    clock.advance(5.0)
+    assert breaker.allow_request() is True
+    assert _state(breaker) == CircuitState.HALF_OPEN
     breaker.record_success()
     assert _state(breaker) == CircuitState.CLOSED
+
+
+def test_retry_policy_and_budget_validate_bounds() -> None:
+    with pytest.raises(ValueError, match="max_attempts"):
+        RetryPolicy(max_attempts=0)
+    with pytest.raises(ValueError, match="base_delay_seconds"):
+        RetryPolicy(base_delay_seconds=-0.1)
+    with pytest.raises(ValueError, match="max_delay_seconds"):
+        RetryPolicy(base_delay_seconds=1.0, max_delay_seconds=0.5)
+    with pytest.raises(ValueError, match="max_retries"):
+        RetryBudget(max_retries=-1)

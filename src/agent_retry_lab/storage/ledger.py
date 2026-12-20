@@ -212,12 +212,25 @@ class SqlExecutionLedger:
                             OperationRow.idempotency_key == identity.idempotency_key,
                         )
                     )
-                    assert winner is not None
+                    if winner is None:
+                        raise RuntimeError(
+                            "Operation row missing after unique-constraint race "
+                            f"for key {identity.idempotency_key}"
+                        ) from None
                     if winner.payload_hash != payload_hash:
                         raise PayloadConflictError(
                             f"Idempotency key {identity.idempotency_key} reused "
                             "with different payload hash"
                         ) from None
+                    if winner.status == LedgerStatus.FAILED_RETRYABLE.value:
+                        winner.status = LedgerStatus.IN_PROGRESS.value
+                        winner.attempt_count += 1
+                        winner.updated_at = datetime.now(UTC)
+                        db.flush()
+                        return ClaimResult(
+                            claimed=True,
+                            snapshot=self._to_snapshot(winner),
+                        )
                     return ClaimResult(
                         claimed=False,
                         snapshot=self._to_snapshot(winner),
@@ -231,7 +244,8 @@ class SqlExecutionLedger:
     ) -> OperationSnapshot:
         with self._lock_ctx(), self._session_factory.begin() as db:
             row = db.get(OperationRow, operation_id)
-            assert row is not None
+            if row is None:
+                raise KeyError(f"Unknown operation_id: {operation_id}")
             row.status = LedgerStatus.COMPLETED.value
             row.receipt_json = dict(receipt)
             row.last_error_type = None
@@ -250,7 +264,8 @@ class SqlExecutionLedger:
     ) -> OperationSnapshot:
         with self._lock_ctx(), self._session_factory.begin() as db:
             row = db.get(OperationRow, operation_id)
-            assert row is not None
+            if row is None:
+                raise KeyError(f"Unknown operation_id: {operation_id}")
             row.status = status.value
             row.last_error_type = error_type
             row.last_error_message = error_message
