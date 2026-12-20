@@ -119,6 +119,81 @@ def test_cli_commands_work_end_to_end(tmp_path: Path) -> None:
     r_gate = runner.invoke(cli_app, ["gate", "--seed", "42"])
     assert r_gate.exit_code == 0, r_gate.output
 
+    # Exercise Rich text output paths, run, report formats/errors, and failing gate.
+    assert runner.invoke(cli_app, ["init", "--db-url", db_url]).exit_code == 0
+    assert (
+        runner.invoke(
+            cli_app,
+            [
+                "simulate",
+                "-s",
+                "attach_file_lost_response",
+                "--strategy",
+                "naive_retry",
+            ],
+        ).exit_code
+        == 0
+    )
+    assert runner.invoke(cli_app, ["simulate", "-s", "unknown_scenario"]).exit_code == 2
+    assert (
+        runner.invoke(
+            cli_app,
+            ["run", "--strategy", "idempotency_recovery", "--db-url", db_url, "--json"],
+        ).exit_code
+        == 0
+    )
+    assert (
+        runner.invoke(
+            cli_app,
+            ["run", "--strategy", "idempotency_recovery", "--db-url", db_url],
+        ).exit_code
+        == 0
+    )
+    assert (
+        runner.invoke(
+            cli_app, ["report", "--input", str(rep_json), "--format", "json"]
+        ).exit_code
+        == 0
+    )
+    assert (
+        runner.invoke(
+            cli_app, ["report", "--input", str(rep_json), "--format", "markdown"]
+        ).exit_code
+        == 0
+    )
+    assert (
+        runner.invoke(
+            cli_app, ["report", "--input", str(rep_json), "--format", "xml"]
+        ).exit_code
+        == 2
+    )
+    assert (
+        runner.invoke(
+            cli_app, ["report", "--input", str(tmp_path / "missing.json")]
+        ).exit_code
+        == 2
+    )
+    assert runner.invoke(cli_app, ["inspect", "--db-url", db_url]).exit_code == 0
+    assert runner.invoke(cli_app, ["doctor"]).exit_code == 0
+
+    summary_file = tmp_path / "summary.md"
+    r_gate_fail = runner.invoke(
+        cli_app,
+        [
+            "gate",
+            "--seed",
+            "42",
+            "--summary-file",
+            str(summary_file),
+            "--min-recovery-rate",
+            "1.0",
+            "--max-duplicate-rate",
+            "-0.1",
+        ],
+    )
+    assert r_gate_fail.exit_code == 1
+    assert summary_file.exists()
+
 
 def test_fastapi_endpoints_work_with_real_data(tmp_path: Path) -> None:
     app = create_app(db_url=f"sqlite:///{(tmp_path / 'api.db').as_posix()}")
