@@ -28,9 +28,21 @@ async def test_benchmark_reports_and_ci_gate(tmp_path: Path) -> None:
     )
     by_strat = {s.strategy: s for s in report.summaries}
     assert by_strat["naive_retry"].total_duplicates > 0
+    assert by_strat["naive_retry"].incorrect_success_claim_rate == 0.6
+    assert by_strat["naive_retry"].successful_recovery_rate == 0.4
     assert by_strat["idempotency_recovery"].duplicate_operation_rate == 0.0
     assert by_strat["idempotency_recovery"].successful_recovery_rate == 1.0
     assert by_strat["idempotency_recovery"].incorrect_success_claim_rate == 0.0
+
+    corrupt_rows = {
+        r.strategy: r
+        for r in report.results
+        if r.scenario_id == "attach_file_corrupted_payload"
+    }
+    assert corrupt_rows["naive_retry"].incorrect_success_claim is True
+    assert corrupt_rows["naive_retry"].recovered is False
+    assert corrupt_rows["idempotency_recovery"].incorrect_success_claim is False
+    assert corrupt_rows["idempotency_recovery"].recovered is True
 
     paths = write_report_files(report, tmp_path)
     assert paths["json"].exists()

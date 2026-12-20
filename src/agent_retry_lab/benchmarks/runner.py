@@ -9,6 +9,8 @@ import tracemalloc
 import uuid
 from pathlib import Path
 
+from pydantic import ValidationError
+
 from agent_retry_lab import __version__
 from agent_retry_lab.agents.runtime import (
     AgentTask,
@@ -22,7 +24,12 @@ from agent_retry_lab.benchmarks.metrics import (
 )
 from agent_retry_lab.domain.clock import FakeClock
 from agent_retry_lab.domain.enums import OutcomeStatus, RecoveryDecision, StrategyName
-from agent_retry_lab.domain.models import OperationIdentity, ToolCallRequest
+from agent_retry_lab.domain.models import (
+    OperationIdentity,
+    ToolCallRequest,
+    ToolCallResult,
+)
+from agent_retry_lab.idempotency.guard import validate_receipt
 from agent_retry_lab.retry.policy import RetryPolicy
 from agent_retry_lab.retry.strategies import execute_with_strategy
 from agent_retry_lab.simulation.faults import SeededFaultProxy
@@ -41,6 +48,23 @@ DEFAULT_STRATEGIES: tuple[StrategyName, ...] = (
     StrategyName.IDEMPOTENCY_RECOVERY,
     StrategyName.AGENT_ASSISTED_RECOVERY,
 )
+
+
+def _has_invalid_claimed_receipt(
+    tool_name: str,
+    results: list[ToolCallResult],
+) -> bool:
+    """Independently verify that claimed-success responses match the tool schema."""
+    for res in results:
+        if not res.claimed_success:
+            continue
+        if res.receipt is None:
+            return True
+        try:
+            validate_receipt(tool_name, res.receipt)
+        except ValidationError:
+            return True
+    return False
 
 
 def _percentile(values: list[float], pct: float) -> float:
@@ -136,6 +160,7 @@ async def run_single_scenario(
         final_status = OutcomeStatus.SUCCEEDED.value
         decision = RecoveryDecision.EXECUTE_FIRST_TIME.value
         error_message: str | None = None
+        observed_results: list[ToolCallResult] = []
 
         if scenario.concurrent_duplicates > 1:
             dup_reqs = [requests[0] for _ in range(scenario.concurrent_duplicates)]
@@ -152,6 +177,7 @@ async def run_single_scenario(
                     for req in dup_reqs
                 ]
             )
+            observed_results = list(results)
             total_calls = sum(r.tool_calls_sent for r in results)
             total_attempts = sum(r.attempts for r in results)
             claimed_any_success = any(r.claimed_success for r in results)
@@ -183,6 +209,7 @@ async def run_single_scenario(
                 clock=clock,
                 policy=active_policy,
             )
+            observed_results = [first, resumed]
             total_calls = first.tool_calls_sent + resumed.tool_calls_sent
             total_attempts = first.attempts + resumed.attempts
             claimed_any_success = resumed.claimed_success
@@ -208,6 +235,7 @@ async def run_single_scenario(
                     requests=requests,
                 )
             )
+            observed_results = list(report.results)
             total_calls = sum(r.tool_calls_sent for r in report.results)
             total_attempts = sum(r.attempts for r in report.results)
             claimed_any_success = any(r.claimed_success for r in report.results)
@@ -231,6 +259,7 @@ async def run_single_scenario(
                     clock=clock,
                     policy=active_policy,
                 )
+                observed_results.append(res)
                 total_calls += res.tool_calls_sent
                 total_attempts += res.attempts
                 claimed_any_success = claimed_any_success or res.claimed_success
@@ -248,8 +277,10 @@ async def run_single_scenario(
         actual_effects = oracle.count_attachments(session_id=session_id)
         duplicate_effects = max(0, actual_effects - expected_effects)
         missing_effects = max(0, expected_effects - actual_effects)
+        invalid_receipt = _has_invalid_claimed_receipt("attach_file", observed_results)
         incorrect_claim = (
-            claimed_any_success and (duplicate_effects > 0 or missing_effects > 0)
+            claimed_any_success
+            and (duplicate_effects > 0 or missing_effects > 0 or invalid_receipt)
         ) or (expected_effects == 0 and claimed_any_success and actual_effects == 0)
         recovered = (
             duplicate_effects == 0 and missing_effects == 0 and not incorrect_claim

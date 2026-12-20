@@ -121,17 +121,17 @@ asyncio.run(main())
 
 ## Measured Benchmark Results
 
-Generated directly from `uv run agent-retry-lab benchmark --seed 42` on Python `3.12.16` (stored in [examples/baseline_report.json](examples/baseline_report.json), run ID `exp-42-ae387d55`, 10 deterministic scenarios):
+Generated directly from `uv run agent-retry-lab benchmark --seed 42` on Python `3.12.16` (stored in [examples/baseline_report.json](examples/baseline_report.json), run ID `exp-42-fa9f57fa`, 10 deterministic scenarios):
 
 | Strategy | Recovery | Duplicate Rate | Missing Rate | False Success | Human Review | Avg Tool Calls |
 | :--- | ---: | ---: | ---: | ---: | ---: | ---: |
-| `naive_retry` | 50.0% | 50.0% | 0.0% | 50.0% | 0.0% | 2.30 |
-| `fixed_retry` | 50.0% | 50.0% | 0.0% | 50.0% | 0.0% | 2.30 |
+| `naive_retry` | 40.0% | 50.0% | 0.0% | 60.0% | 0.0% | 2.30 |
+| `fixed_retry` | 40.0% | 50.0% | 0.0% | 60.0% | 0.0% | 2.30 |
 | `exponential_backoff` | 40.0% | 60.0% | 0.0% | 60.0% | 0.0% | 2.40 |
 | `idempotency_recovery` | 100.0% | 0.0% | 0.0% | 0.0% | 10.0% | 1.40 |
 | `agent_assisted_recovery` | 100.0% | 0.0% | 0.0% | 0.0% | 10.0% | 1.40 |
 
-Notable finding: `exponential_backoff` produced a **higher** duplicate rate (`60.0%`) than `naive_retry` (`50.0%`) because it validated the corrupted response on `attach_file_corrupted_payload`, raised a validation error, and then retried a call that had already committed. Both safe strategies reconciled via read-only status lookup (`1` attachment) and escalated the 1/10 scenario lacking idempotency and status lookup (`attach_file_no_lookup_api`) to `human_review_required`.
+Notable finding: `naive_retry` and `fixed_retry` accepted a stripped receipt on `attach_file_corrupted_payload` and reported success (`60.0%` false success), while `exponential_backoff` produced a **higher** duplicate rate (`60.0%`) because it caught the schema error and retried a call that had already committed. Both safe strategies reconciled via read-only status lookup (`1` attachment) and escalated the 1/10 scenario lacking idempotency and status lookup (`attach_file_no_lookup_api`) to `human_review_required`.
 
 ## REST API & Dashboard
 
