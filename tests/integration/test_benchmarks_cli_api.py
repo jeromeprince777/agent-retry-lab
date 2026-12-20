@@ -152,3 +152,27 @@ def test_fastapi_endpoints_work_with_real_data(tmp_path: Path) -> None:
         assert client.get(f"/api/v1/reports/{exp_id}?format=csv").status_code == 200
         assert client.get(f"/api/v1/reports/{exp_id}?format=bad").status_code == 400
         assert client.get("/api/v1/executions").status_code == 200
+
+
+def test_api_import_has_no_db_side_effect_and_ready_returns_503(
+    tmp_path: Path,
+) -> None:
+    import subprocess
+    import sys
+
+    proc = subprocess.run(
+        [sys.executable, "-c", "import agent_retry_lab.api; print('ok')"],
+        cwd=tmp_path,
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    assert proc.stdout.strip() == "ok"
+    assert not (tmp_path / "agent_retry_lab.db").exists()
+
+    bad_app = create_app(db_url=f"sqlite:///{(tmp_path / 'bad').as_posix()}/missing.db")
+    with TestClient(bad_app) as client:
+        assert client.get("/health").status_code == 200
+        resp = client.get("/ready")
+        assert resp.status_code == 503
+        assert resp.json()["status"] == "not_ready"
