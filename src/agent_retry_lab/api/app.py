@@ -3,14 +3,15 @@
 import os
 import tempfile
 from collections.abc import AsyncIterator
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 from pathlib import Path
 from typing import Any
 
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import PlainTextResponse
+from fastapi.responses import JSONResponse, PlainTextResponse
 from pydantic import BaseModel, Field
+from sqlalchemy.exc import SQLAlchemyError
 
 from agent_retry_lab import __version__
 from agent_retry_lab.benchmarks.metrics import BenchmarkReport
@@ -48,12 +49,27 @@ def create_app(*, db_url: str | None = None) -> FastAPI:
     resolved_db_url = db_url or os.getenv(
         "AGENT_RETRY_LAB_DB_URL", "sqlite:///agent_retry_lab.db"
     )
-    ledger = SqlExecutionLedger(resolved_db_url)
+    ledger_ref: dict[str, SqlExecutionLedger] = {}
+
+    def _get_ledger() -> SqlExecutionLedger:
+        instance = ledger_ref.get("instance")
+        if instance is None:
+            instance = SqlExecutionLedger(resolved_db_url)
+            ledger_ref["instance"] = instance
+            api.state.ledger = instance
+        return instance
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
-        yield
-        ledger.dispose()
+        # Allow app to start so /health reports liveness and /ready returns 503.
+        with suppress(SQLAlchemyError, OSError):
+            _get_ledger()
+        try:
+            yield
+        finally:
+            instance = ledger_ref.pop("instance", None)
+            if instance is not None:
+                instance.dispose()
 
     api = FastAPI(
         title="Agent Retry Lab API",
@@ -77,15 +93,25 @@ def create_app(*, db_url: str | None = None) -> FastAPI:
         allow_headers=["Content-Type"],
     )
 
-    api.state.ledger = ledger
+    api.state.ledger = None
 
     @api.get("/health", tags=["system"])
     async def health() -> dict[str, str]:
         return {"status": "ok", "version": __version__}
 
-    @api.get("/ready", tags=["system"])
-    async def ready() -> dict[str, Any]:
-        experiments = ledger.list_experiments(limit=1)
+    @api.get("/ready", tags=["system"], response_model=None)
+    async def ready() -> dict[str, Any] | JSONResponse:
+        try:
+            experiments = _get_ledger().list_experiments(limit=1)
+        except (SQLAlchemyError, OSError) as exc:
+            return JSONResponse(
+                status_code=503,
+                content={
+                    "status": "not_ready",
+                    "database": "unavailable",
+                    "detail": str(exc),
+                },
+            )
         return {
             "status": "ready",
             "database": "connected",
@@ -137,26 +163,29 @@ def create_app(*, db_url: str | None = None) -> FastAPI:
             for s in report.summaries
             if s.strategy == StrategyName.IDEMPOTENCY_RECOVERY.value
         )
-        ledger.save_experiment(
+        _get_ledger().save_experiment(
             experiment_id=report.experiment_id,
             name=body.name,
             seed=body.seed,
             report=report.model_dump(),
             has_regressions=has_issues,
         )
-        saved = ledger.get_experiment(report.experiment_id)
-        assert saved is not None
+        saved = _get_ledger().get_experiment(report.experiment_id)
+        if saved is None:
+            raise HTTPException(
+                status_code=500, detail="Saved experiment could not be reloaded"
+            )
         return saved
 
     @api.get("/api/v1/experiments", tags=["experiments"])
     async def list_experiments(
         limit: int = Query(default=50, ge=1, le=200),
     ) -> list[dict[str, Any]]:
-        return ledger.list_experiments(limit=limit)
+        return _get_ledger().list_experiments(limit=limit)
 
     @api.get("/api/v1/experiments/{experiment_id}", tags=["experiments"])
     async def get_experiment(experiment_id: str) -> dict[str, Any]:
-        exp = ledger.get_experiment(experiment_id)
+        exp = _get_ledger().get_experiment(experiment_id)
         if exp is None:
             raise HTTPException(
                 status_code=404,
@@ -174,7 +203,7 @@ def create_app(*, db_url: str | None = None) -> FastAPI:
             )
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
-        ledger.save_experiment(
+        _get_ledger().save_experiment(
             experiment_id=report.experiment_id,
             name=body.name,
             seed=body.seed,
@@ -187,6 +216,7 @@ def create_app(*, db_url: str | None = None) -> FastAPI:
         session_id: str | None = None,
         limit: int = Query(default=100, ge=1, le=500),
     ) -> dict[str, Any]:
+        ledger = _get_ledger()
         return {
             "attempts": ledger.list_attempts(session_id=session_id, limit=limit),
             "audit_events": ledger.list_audit_events(
@@ -199,7 +229,7 @@ def create_app(*, db_url: str | None = None) -> FastAPI:
         experiment_id: str,
         fmt: str = Query(default="json", alias="format"),
     ) -> PlainTextResponse:
-        exp = ledger.get_experiment(experiment_id)
+        exp = _get_ledger().get_experiment(experiment_id)
         if exp is None:
             raise HTTPException(
                 status_code=404,
