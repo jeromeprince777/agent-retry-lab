@@ -24,6 +24,14 @@ class RetryPolicy:
     seed: int = 42
     allow_blind_unknown_retry: bool = False
 
+    def __post_init__(self) -> None:
+        if self.max_attempts < 1:
+            raise ValueError("max_attempts must be >= 1")
+        if self.base_delay_seconds < 0:
+            raise ValueError("base_delay_seconds must be >= 0")
+        if self.max_delay_seconds < self.base_delay_seconds:
+            raise ValueError("max_delay_seconds must be >= base_delay_seconds")
+
     def compute_delay(self, attempt: int, rng: random.Random) -> float:
         """Compute delay before retrying after failed 1-based ``attempt``."""
         exp_delay = min(
@@ -42,6 +50,10 @@ class RetryBudget:
 
     max_retries: int = 10
     used_retries: int = 0
+
+    def __post_init__(self) -> None:
+        if self.max_retries < 0:
+            raise ValueError("max_retries must be >= 0")
 
     def can_consume(self) -> bool:
         return self.used_retries < self.max_retries
@@ -67,26 +79,36 @@ class CircuitBreaker:
     state: CircuitState = CircuitState.CLOSED
     consecutive_failures: int = 0
     opened_at: float | None = None
+    _half_open_in_flight: bool = field(default=False, init=False, repr=False)
 
     def allow_request(self) -> bool:
         if self.state == CircuitState.CLOSED:
             return True
         if self.state == CircuitState.OPEN:
-            assert self.opened_at is not None
-            if self.clock.monotonic() - self.opened_at >= self.recovery_timeout_seconds:
+            if (
+                self.opened_at is not None
+                and self.clock.monotonic() - self.opened_at
+                >= self.recovery_timeout_seconds
+            ):
                 self.state = CircuitState.HALF_OPEN
+                self._half_open_in_flight = True
                 return True
             return False
-        # HALF_OPEN permits a single probe request.
+        # HALF_OPEN permits a single probe request at a time.
+        if self._half_open_in_flight:
+            return False
+        self._half_open_in_flight = True
         return True
 
     def record_success(self) -> None:
         self.consecutive_failures = 0
         self.opened_at = None
+        self._half_open_in_flight = False
         self.state = CircuitState.CLOSED
 
     def record_failure(self) -> None:
         self.consecutive_failures += 1
+        self._half_open_in_flight = False
         if (
             self.state == CircuitState.HALF_OPEN
             or self.consecutive_failures >= self.failure_threshold

@@ -19,6 +19,7 @@ from agent_retry_lab.domain import (
     FaultPhase,
     FaultSpec,
     FaultType,
+    LostResponseError,
     OperationIdentity,
     OutcomeStatus,
     RecoveryDecision,
@@ -297,3 +298,52 @@ asyncio.run(run())
     )
     assert p1.stdout.strip() == "succeeded|0|1"
     assert p2.stdout.strip() == "succeeded|1|1"
+
+
+async def test_guard_evicts_idle_locks_and_handles_lookup_exception(
+    tmp_path: Path,
+) -> None:
+    class FailingLookupTarget:
+        name = "attach_file"
+        supports_server_idempotency = False
+        supports_status_lookup = True
+
+        async def execute(
+            self,
+            *,
+            session_id: str,
+            payload: dict[str, object],
+            idempotency_key: str | None = None,
+        ) -> dict[str, object]:
+            _ = (session_id, payload, idempotency_key)
+            raise LostResponseError(
+                "dropped after commit",
+                fault_type=FaultType.LOST_RESPONSE,
+                phase=FaultPhase.POST_COMMIT,
+            )
+
+        async def lookup_status(
+            self, *, idempotency_key: str
+        ) -> dict[str, object] | None:
+            _ = idempotency_key
+            raise RuntimeError("status endpoint unavailable")
+
+    ledger = SqlExecutionLedger(f"sqlite:///{(tmp_path / 'lookup_err.db').as_posix()}")
+    try:
+        guard = IdempotencyGuard(ledger, FailingLookupTarget(), clock=FakeClock())
+        req = ToolCallRequest(
+            identity=OperationIdentity(
+                session_id="sess-lookup-err",
+                step_id="step-1",
+                tool_call_id="c1",
+                tool_name="attach_file",
+            ),
+            payload=default_attachment_payload(),
+        )
+        res = await guard.execute_once(req)
+        assert res.status == OutcomeStatus.HUMAN_REVIEW_REQUIRED
+        assert res.decision == RecoveryDecision.ESCALATE_HUMAN_REVIEW
+        assert "status endpoint unavailable" in (res.error_message or "")
+        assert guard._inflight_locks == {}
+    finally:
+        ledger.dispose()
