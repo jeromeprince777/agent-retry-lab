@@ -99,4 +99,42 @@ describe("Dashboard App", () => {
     });
     expect(screen.getByText("Connection refused")).toBeInTheDocument();
   });
+
+  it("renders redacted audit events in the execution timeline tab", async () => {
+    mockFetch({
+      "/api/v1/experiments": [],
+      "/api/v1/scenarios": [],
+      "/api/v1/executions": {
+        attempts: [],
+        audit_events: [
+          {
+            id: 1,
+            session_id: "sim-attach_file_lost_response-42",
+            operation_id: null,
+            event_type: "simulation_completed",
+            tool_name: "attach_file",
+            attempt_number: 2,
+            fault_type: null,
+            decision: "retry_with_backoff",
+            outcome: "succeeded",
+            duration_ms: 12.34,
+            payload: { duplicate_side_effects: 1 },
+            created_at: "2026-12-21T16:00:00Z",
+          },
+        ],
+      },
+    });
+
+    render(<App />);
+    await waitFor(() => {
+      expect(screen.getByText("No benchmark experiments yet")).toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByRole("button", { name: /execution timeline/i }));
+    await waitFor(() => {
+      expect(screen.getByText("simulation_completed")).toBeInTheDocument();
+    });
+    expect(
+      screen.getByText("sim-attach_file_lost_response-42"),
+    ).toBeInTheDocument();
+  });
 });
