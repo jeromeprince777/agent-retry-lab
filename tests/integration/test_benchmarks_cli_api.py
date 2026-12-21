@@ -238,7 +238,11 @@ def test_fastapi_endpoints_work_with_real_data(tmp_path: Path) -> None:
         )
         assert client.get(f"/api/v1/reports/{exp_id}?format=csv").status_code == 200
         assert client.get(f"/api/v1/reports/{exp_id}?format=bad").status_code == 400
-        assert client.get("/api/v1/executions").status_code == 200
+        executions = client.get("/api/v1/executions")
+        assert executions.status_code == 200
+        event_types = [ev["event_type"] for ev in executions.json()["audit_events"]]
+        assert "simulation_completed" in event_types
+        assert "experiment_completed" in event_types
 
 
 def test_api_import_has_no_db_side_effect_and_ready_returns_503(

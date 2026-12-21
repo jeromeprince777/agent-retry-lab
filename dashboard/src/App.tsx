@@ -149,6 +149,8 @@ export function App() {
     try {
       const result = await runSimulation(simScenario, simStrategy, 42);
       setSimResult(result);
+      const execData = await fetchExecutions();
+      setExecutions(execData);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Simulation failed");
     } finally {
@@ -424,36 +426,73 @@ export function App() {
                 </p>
               </div>
             ) : (
-              <div className="table-wrap">
-                <table>
-                  <thead>
-                    <tr>
-                      <th>Operation</th>
-                      <th>Attempt</th>
-                      <th>Fault</th>
-                      <th>Decision</th>
-                      <th>Outcome</th>
-                      <th>Duration ms</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {executions.attempts.map((a) => (
-                      <tr key={a.id}>
-                        <td>
-                          <code>{a.operation_id}</code>
-                        </td>
-                        <td>{a.attempt_number}</td>
-                        <td>{a.fault_type ?? "none"}</td>
-                        <td>
-                          <code>{a.decision}</code>
-                        </td>
-                        <td>{a.outcome}</td>
-                        <td>{a.duration_ms.toFixed(2)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+              <>
+                {executions.attempts.length > 0 && (
+                  <div className="table-wrap">
+                    <table>
+                      <thead>
+                        <tr>
+                          <th>Operation</th>
+                          <th>Attempt</th>
+                          <th>Fault</th>
+                          <th>Decision</th>
+                          <th>Outcome</th>
+                          <th>Duration ms</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {executions.attempts.map((a) => (
+                          <tr key={a.id}>
+                            <td>
+                              <code>{a.operation_id}</code>
+                            </td>
+                            <td>{a.attempt_number}</td>
+                            <td>{a.fault_type ?? "none"}</td>
+                            <td>
+                              <code>{a.decision}</code>
+                            </td>
+                            <td>{a.outcome}</td>
+                            <td>{a.duration_ms.toFixed(2)}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+
+                {executions.audit_events.length > 0 && (
+                  <div className="table-wrap">
+                    <table>
+                      <thead>
+                        <tr>
+                          <th>Event</th>
+                          <th>Session</th>
+                          <th>Decision</th>
+                          <th>Outcome</th>
+                          <th>Duration ms</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {executions.audit_events.map((ev) => (
+                          <tr key={ev.id}>
+                            <td>
+                              <code>{ev.event_type}</code>
+                            </td>
+                            <td>
+                              <code>{ev.session_id}</code>
+                            </td>
+                            <td>
+                              <code>{ev.decision ?? "n/a"}</code>
+                            </td>
+                            <td>{ev.outcome ?? "n/a"}</td>
+                            <td>{ev.duration_ms.toFixed(2)}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </>
             )}
           </section>
         )}

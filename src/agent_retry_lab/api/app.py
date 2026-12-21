@@ -28,6 +28,7 @@ from agent_retry_lab.benchmarks.runner import (
 from agent_retry_lab.domain.enums import StrategyName
 from agent_retry_lab.simulation.scenarios import build_scenarios, get_scenario
 from agent_retry_lab.storage.ledger import SqlExecutionLedger
+from agent_retry_lab.tracking.audit import redact_mapping
 
 
 class SimulationRequest(BaseModel):
@@ -146,6 +147,25 @@ def create_app(*, db_url: str | None = None) -> FastAPI:
                 strategy=body.strategy,
                 work_dir=Path(tmp),
             )
+        _get_ledger().append_audit_event(
+            session_id=f"sim-{body.scenario_id}-{body.seed}",
+            event_type="simulation_completed",
+            tool_name="attach_file",
+            attempt_number=result.attempts,
+            decision=result.decision,
+            outcome=result.final_status,
+            duration_ms=result.latency_ms,
+            payload_redacted=redact_mapping(
+                {
+                    "scenario_id": result.scenario_id,
+                    "strategy": result.strategy,
+                    "expected_side_effects": result.expected_side_effects,
+                    "actual_side_effects": result.actual_side_effects,
+                    "duplicate_side_effects": result.duplicate_side_effects,
+                    "incorrect_success_claim": result.incorrect_success_claim,
+                }
+            ),
+        )
         return result.model_dump()
 
     @api.post("/api/v1/experiments", tags=["experiments"], status_code=201)
@@ -159,18 +179,35 @@ def create_app(*, db_url: str | None = None) -> FastAPI:
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         has_issues = any(
-            s.duplicate_operation_rate > 0 or s.missing_operation_rate > 0
+            s.duplicate_operation_rate > 0
+            or s.missing_operation_rate > 0
+            or s.incorrect_success_claim_rate > 0
             for s in report.summaries
             if s.strategy == StrategyName.IDEMPOTENCY_RECOVERY.value
         )
-        _get_ledger().save_experiment(
+        ledger = _get_ledger()
+        ledger.save_experiment(
             experiment_id=report.experiment_id,
             name=body.name,
             seed=body.seed,
             report=report.model_dump(),
             has_regressions=has_issues,
         )
-        saved = _get_ledger().get_experiment(report.experiment_id)
+        ledger.append_audit_event(
+            session_id=report.experiment_id,
+            event_type="experiment_completed",
+            outcome="regressed" if has_issues else "passed",
+            payload_redacted=redact_mapping(
+                {
+                    "name": body.name,
+                    "seed": body.seed,
+                    "scenario_count": len(report.scenarios),
+                    "strategies": [s.strategy for s in report.summaries],
+                    "has_regressions": has_issues,
+                }
+            ),
+        )
+        saved = ledger.get_experiment(report.experiment_id)
         if saved is None:
             raise HTTPException(
                 status_code=500, detail="Saved experiment could not be reloaded"
@@ -203,11 +240,25 @@ def create_app(*, db_url: str | None = None) -> FastAPI:
             )
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
-        _get_ledger().save_experiment(
+        ledger = _get_ledger()
+        ledger.save_experiment(
             experiment_id=report.experiment_id,
             name=body.name,
             seed=body.seed,
             report=report.model_dump(),
+        )
+        ledger.append_audit_event(
+            session_id=report.experiment_id,
+            event_type="benchmark_compared",
+            outcome="completed",
+            payload_redacted=redact_mapping(
+                {
+                    "name": body.name,
+                    "seed": body.seed,
+                    "scenario_count": len(report.scenarios),
+                    "strategies": [s.strategy for s in report.summaries],
+                }
+            ),
         )
         return report.model_dump()
 
